@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes">
+    <title>Freud PsychoChat | الدردشة</title>
+    <link rel="manifest" href="/manifest.json">
+    <script type="module" src="https://cdn.jsdelivr.net/npm/emoji-picker-element@1.17.0/index.js"></script>
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="https://unpkg.com/peerjs@1.4.7/dist/peerjs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * { margin:0; padding:0; box-sizing:border-box; font-family:'Courier New','Cairo',monospace; }
+        body { min-height:100vh; background:#000; display:flex; justify-content:center; align-items:center; padding:15px; position:relative; overflow:hidden; }
+        canvas#matrixCanvas { position:fixed; top:0; left:0; width:100%; height:100%; z-index:0; opacity:0.3; pointer-events:none; }
+        .chat-app { width:100%; max-width:1600px; height:90vh; display:flex; gap:20px; position:relative; z-index:10; }
+        .sidebar { width:320px; background:rgba(0,0,0,0.85); backdrop-filter:blur(8px); border-radius:20px; border:2px solid #0f0; padding:25px; color:#0f0; display:flex; flex-direction:column; gap:20px; overflow-y:auto; }
+        .sidebar h3 { border-bottom:2px solid #0f0; padding-bottom:10px; margin-bottom:15px; }
+        .online-users { flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:8px; }
+        .user-item { display:flex; align-items:center; gap:12px; padding:12px; background:rgba(0,255,0,0.05); border-radius:10px; border:1px solid #0f0; transition:0.2s; }
+        .user-item:hover { background:rgba(0,255,0,0.2); transform:translateX(-5px); }
+        .avatar { width:40px; height:40px; border-radius:50%; background:#0f0; display:flex; align-items:center; justify-content:center; font-weight:bold; color:#000; }
+        .user-name { font-weight:600; display:flex; align-items:center; gap:5px; flex-wrap:wrap; }
+        .badge-icon { font-size:0.9rem; cursor:help; }
+        .mood-dot { width:10px; height:10px; border-radius:50%; display:inline-block; margin-left:8px; }
+        .mood-happy { background:#4caf50; box-shadow:0 0 8px #4caf50; }
+        .mood-neutral { background:#ffc107; box-shadow:0 0 8px #ffc107; }
+        .mood-sad { background:#f44336; box-shadow:0 0 8px #f44336; }
+        .main-chat { flex:1; background:rgba(0,0,0,0.85); backdrop-filter:blur(8px); border-radius:20px; border:2px solid #0f0; display:flex; flex-direction:column; overflow:hidden; }
+        .chat-header { padding:20px 25px; border-bottom:2px solid #0f0; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; }
+        .room-name { font-size:1.5rem; font-weight:bold; background:rgba(0,255,0,0.1); padding:5px 20px; border-radius:30px; border:1px solid #0f0; }
+        .mood-buttons { display:flex; gap:10px; }
+        .mood-btn { background:rgba(0,0,0,0.7); border:1px solid #0f0; padding:8px 16px; border-radius:30px; color:#0f0; cursor:pointer; transition:0.2s; }
+        .mood-btn.active { background:#0f0; color:#000; }
+        .messages-area { flex:1; padding:20px; overflow-y:auto; display:flex; flex-direction:column; gap:12px; }
+        .message { max-width:70%; padding:12px 18px; border-radius:10px; background:rgba(0,255,0,0.1); color:#0f0; animation:fadeUp 0.3s ease; border:1px solid #0f0; }
+        @keyframes fadeUp { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
+        .message.own { align-self:flex-end; background:#0f0; color:#000; }
+        .message.own .message-nick { color:#000; }
+        .message-header { display:flex; align-items:center; gap:10px; margin-bottom:5px; font-size:0.85rem; flex-wrap:wrap; }
+        .message-nick { font-weight:bold; display:flex; align-items:center; gap:5px; color:#0f0; }
+        .message-time { font-size:0.7rem; opacity:0.7; }
+        .message-actions { display:flex; gap:10px; margin-top:5px; }
+        .message-actions button { background:transparent; border:none; color:#0f0; cursor:pointer; font-size:0.7rem; }
+        .chat-input-area { padding:20px; border-top:2px solid #0f0; display:flex; gap:10px; align-items:center; background:rgba(0,0,0,0.5); }
+        .chat-input-area input { flex:1; padding:14px 20px; background:#111; border:1px solid #0f0; border-radius:30px; color:#0f0; font-size:1rem; outline:none; }
+        .chat-input-area button { padding:14px 28px; background:#000; border:1px solid #0f0; border-radius:30px; color:#0f0; font-weight:bold; cursor:pointer; transition:0.2s; }
+        .chat-input-area button:hover { background:#0f0; color:#000; box-shadow:0 0 10px #0f0; }
+        .emoji-btn { background:#111; border:1px solid #0f0; border-radius:30px; width:50px; font-size:1.5rem; cursor:pointer; }
+        .daily-question { background:rgba(0,255,0,0.1); margin:10px 25px; padding:15px; border-radius:10px; display:flex; justify-content:space-between; align-items:center; gap:15px; flex-wrap:wrap; border:1px solid #0f0; }
+        .daily-question p { font-weight:bold; }
+        .daily-question button { background:#000; border:1px solid #0f0; padding:8px 20px; border-radius:30px; cursor:pointer; color:#0f0; }
+        .support-groups, .leaderboard { background:rgba(0,0,0,0.5); border-radius:10px; padding:15px; margin-top:10px; border:1px solid #0f0; }
+        .support-groups select { width:100%; padding:10px; border-radius:10px; background:#111; color:#0f0; border:1px solid #0f0; }
+        .leaderboard-list { list-style:none; }
+        .leaderboard-list li { display:flex; justify-content:space-between; padding:5px 0; border-bottom:1px dashed #0f0; }
+        .ai-tools { background:rgba(0,0,0,0.5); border-radius:10px; padding:15px; margin-top:10px; border:1px solid #0f0; }
+        .ai-tools button { width:100%; margin-top:5px; background:#111; border:1px solid #0f0; padding:8px; border-radius:10px; color:#0f0; cursor:pointer; }
+        .ai-tools input { width:100%; margin-top:5px; background:#111; border:1px solid #0f0; padding:8px; border-radius:10px; color:#0f0; }
+        .emergency { background:rgba(255,0,0,0.2); border:1px solid #ff4444; border-radius:10px; padding:15px; margin-top:10px; }
+        .emergency a { color:#ff4444; text-decoration:none; }
+        .notification { position:fixed; top:20px; left:50%; transform:translateX(-50%); background:#0f0; color:#000; padding:12px 24px; border-radius:30px; font-weight:bold; z-index:2000; animation:slideDown 0.3s ease; display:none; }
+        @keyframes slideDown { from { top:-50px; opacity:0; } to { top:20px; opacity:1; } }
+        .theme-toggle { position:fixed; bottom:20px; right:20px; background:rgba(0,0,0,0.7); padding:10px 20px; border-radius:50px; cursor:pointer; color:#0f0; border:1px solid #0f0; z-index:1000; }
+        @media (max-width:768px) { .chat-app { flex-direction:column; height:95vh; } .sidebar { width:100%; max-height:300px; flex-direction:row; flex-wrap:wrap; overflow-x:auto; } .online-users { flex-direction:row; overflow-x:auto; } .user-item { min-width:150px; } .message { max-width:85%; } }
+    </style>
+</head>
+<body>
+    <canvas id="matrixCanvas"></canvas>
+    <div class="chat-app">
+        <div class="sidebar">
+            <h3>🟢 المتصلون</h3>
+            <div class="online-users" id="onlineUsers"></div>
+            <div><h4>🎭 حالتك النفسية</h4><div class="mood-buttons" style="margin-top:10px;"><button class="mood-btn" data-mood="happy">😊 سعيد</button><button class="mood-btn active" data-mood="neutral">😐 محايد</button><button class="mood-btn" data-mood="sad">😔 حزين</button></div></div>
+            <div class="support-groups"><h4>🤝 مجموعات الدعم</h4><select id="supportGroupSelect"><option value="">اختر مجموعة</option></select><div id="groupDescription" style="font-size:0.8rem; margin-top:5px;"></div></div>
+            <div><a href="/freud-app.html" style="display:block; text-align:center; background:#0f0; color:#000; padding:10px; border-radius:10px; text-decoration:none; font-weight:bold;">🧠 تطبيق دكتور فرويد</a></div>
+            <div><button id="startCallBtn" style="background:#0f0; color:#000; width:100%; border:none; padding:10px; border-radius:10px; font-weight:bold;">🎥 بدء مكالمة فيديو</button></div>
+            <div class="leaderboard"><h4>🏆 المتصدرون</h4><ul class="leaderboard-list" id="leaderboardList"><li>جاري التحميل...</li></ul><button id="refreshLeaderboard" style="margin-top:10px; background:#0f0; color:#000; padding:5px; border-radius:10px; width:100%;">تحديث</button></div>
+            <div class="ai-tools"><h4>🧠 أدوات الذكاء الاصطناعي</h4><button id="cbtBtn">ابدأ جلسة CBT</button><button id="exerciseBtn">اقتراح تمرين</button><input type="text" id="dreamInput" placeholder="اكتب حلمك..."><button id="analyzeDreamBtn">حلل الحلم</button><button id="youtubeBtn">بحث يوتيوب</button><input type="text" id="youtubeSearch" placeholder="بحث..." style="display:none;"><div id="youtubeResults"></div></div>
+            <div class="emergency" id="emergencyResources"><h4>🚨 موارد الطوارئ</h4><div id="emergencyList"></div></div>
+        </div>
+        <div class="main-chat">
+            <div class="chat-header"><span class="room-name" id="currentRoom">General</span><div class="mood-buttons"></div></div>
+            <div class="daily-question" id="dailyQuestionBox"><p id="questionText">جاري تحميل السؤال...</p><button id="answerQuestionBtn">إجابة</button></div>
+            <div class="messages-area" id="messagesArea"></div>
+            <div class="chat-input-area"><button class="emoji-btn" id="emojiBtn">😊</button><input type="text" id="messageInput" placeholder="اكتب رسالتك..." autocomplete="off"><button id="sendBtn">إرسال</button></div>
+        </div>
+    </div>
+    <div class="notification" id="notification"></div>
+    <div class="theme-toggle" id="themeToggle">🌙</div>
+    <div id="videoContainer" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.9); z-index:3000; padding:20px; text-align:center;"><video id="localVideo" autoplay muted style="width:45%; border-radius:20px; margin:10px;"></video><video id="remoteVideo" autoplay style="width:45%; border-radius:20px; margin:10px;"></video><button id="endCallBtn" style="position:absolute; bottom:30px; left:50%; transform:translateX(-50%); background:red; color:white; border:none; padding:10px 20px; border-radius:30px;">إنهاء المكالمة</button></div>
+
+    <script>
+        // Matrix Rain
+        const canvas = document.getElementById('matrixCanvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+        const matrix = "01アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン";
+        const fontSize = 16;
+        let columns = canvas.width / fontSize;
+        let drops = [];
+        for (let i = 0; i < columns; i++) drops[i] = 1;
+        function drawMatrix() {
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.05)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = '#0f0';
+            ctx.font = fontSize + 'px monospace';
+            for (let i = 0; i < drops.length; i++) {
+                const text = matrix[Math.floor(Math.random() * matrix.length)];
+                ctx.fillText(text, i * fontSize, drops[i] * fontSize);
+                if (drops[i] * fontSize > canvas.height && Math.random() > 0.975) drops[i] = 0;
+                drops[i]++;
+            }
+        }
+        setInterval(drawMatrix, 35);
+        window.addEventListener('resize', () => {
+            canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+            columns = canvas.width / fontSize;
+            drops = [];
+            for (let i = 0; i < columns; i++) drops[i] = 1;
+        });
+
+        const token = sessionStorage.getItem('token');
+        const nickName = sessionStorage.getItem('nickName');
+        const room = sessionStorage.getItem('room');
+        const roomPassword = sessionStorage.getItem('roomPassword') || '';
+        const supportGroup = sessionStorage.getItem('supportGroup');
+
+        if (!token || !nickName || !room) window.location.href = '/';
+        document.getElementById('currentRoom').innerText = room;
+
+        const socket = io();
+        socket.emit('user login', { token, nickName, room, password: roomPassword, supportGroup });
+
+        socket.on('login error', (msg) => { alert(msg); window.location.href = '/'; });
+
+        let currentMood = 'neutral';
+        let onlineUsersList = [];
+
+        function renderBadges(badges) {
+            const badgeMap = { first_message:'🎯', newbie:'🌱', talker:'💬', psych_explorer:'🧠', freuds_disciple:'👑' };
+            return badges.map(b => `<span class="badge-icon" title="${getBadgeName(b)}">${badgeMap[b]||'🏅'}</span>`).join('');
+        }
+        function getBadgeName(key) { const names={ first_message:'First Step', newbie:'Newbie', talker:'Talker', psych_explorer:'Psych Explorer', freuds_disciple:"Freud's Disciple" }; return names[key]||key; }
+
+        socket.on('room users', (users) => {
+            onlineUsersList = users;
+            const container = document.getElementById('onlineUsers');
+            container.innerHTML = '';
+            users.forEach(u => {
+                const div = document.createElement('div');
+                div.className = 'user-item';
+                div.innerHTML = `<div class="avatar">${u.avatar||u.nickName.charAt(0)}</div><div class="user-info"><div class="user-name">${u.nickName} ${renderBadges(u.badges||[])}</div><div><span class="mood-dot mood-${u.mood}"></span> ${u.mood==='happy'?'سعيد':u.mood==='sad'?'حزين':'محايد'}</div></div>`;
+                container.appendChild(div);
+            });
+        });
+
+        socket.on('chat message', (data) => {
+            const messagesArea = document.getElementById('messagesArea');
+            const isOwn = data.nickName === nickName;
+            const div = document.createElement('div');
+            div.className = `message ${isOwn ? 'own' : ''}`;
+            div.innerHTML = `<div class="message-header"><div class="message-nick">${data.nickName} ${renderBadges(data.badges||[])}</div><span class="message-time">${data.timestamp}</span></div><div class="message-content">${data.msg}</div><div class="message-actions"><button onclick="deleteMessage('${data.messageId}')">🗑️ حذف</button><button onclick="reportMessage('${data.messageId}', '${data.nickName}', '${data.msg.replace(/'/g, "\\'")}')">🚨 إبلاغ</button></div>`;
+            messagesArea.appendChild(div);
+            messagesArea.scrollTop = messagesArea.scrollHeight;
+            if (!isOwn && data.nickName !== 'System') {
+                const notif = document.getElementById('notification');
+                notif.innerText = `📩 رسالة من ${data.nickName}: ${data.msg.substring(0,30)}${data.msg.length>30?'...':''}`;
+                notif.style.display = 'block';
+                setTimeout(() => notif.style.display = 'none', 3000);
+            }
+        });
+
+        socket.on('message deleted', (data) => {
+            const messages = document.querySelectorAll('.message');
+            messages.forEach(msg => {
+                if (msg.innerHTML.includes(data.messageId)) msg.style.display = 'none';
+            });
+        });
+
+        socket.on('new badge', (badges) => { badges.forEach(b => alert(`🎉 تهانينا! حصلت على شارة ${b.name} 🎉\n${b.description}`)); refreshLeaderboard(); });
+
+        socket.on('support groups list', (groups) => {
+            const select = document.getElementById('supportGroupSelect');
+            select.innerHTML = '<option value="">اختر مجموعة</option>';
+            groups.forEach(g => { const opt = document.createElement('option'); opt.value=g.id; opt.textContent=g.name; select.appendChild(opt); });
+        });
+        document.getElementById('supportGroupSelect').addEventListener('change', (e) => { if(e.target.value) socket.emit('join support group', e.target.value); });
+        socket.on('support group joined', (data) => { document.getElementById('groupDescription').innerHTML = `<strong>${data.name}</strong><br>${data.description}`; alert(`انضممت إلى ${data.name}`); });
+
+        async function refreshLeaderboard() {
+            const res = await fetch('/leaderboard');
+            const data = await res.json();
+            const list = document.getElementById('leaderboardList');
+            if(data.length===0) list.innerHTML='<li>لا يوجد مستخدمون بعد</li>';
+            else list.innerHTML = data.map((u,idx)=>`<li><span>${idx+1}. ${u.nickName}</span><span>${u.xp} XP ${renderBadges(u.badges||[])}</span></li>`).join('');
+        }
+        document.getElementById('refreshLeaderboard').onclick = refreshLeaderboard;
+
+        socket.on('daily question', (q) => document.getElementById('questionText').innerText = q);
+        socket.on('new daily question', (q) => document.getElementById('questionText').innerText = q);
+
+        function sendMessage() {
+            const input = document.getElementById('messageInput');
+            const msg = input.value.trim();
+            if(msg) { socket.emit('chat message', { msg, room }); input.value=''; }
+        }
+        document.getElementById('sendBtn').onclick = sendMessage;
+        document.getElementById('messageInput').onkeypress = (e) => { if(e.key==='Enter') sendMessage(); };
+
+        document.querySelectorAll('.mood-btn').forEach(btn => {
+            btn.onclick = function() {
+                document.querySelectorAll('.mood-btn').forEach(b=>b.classList.remove('active'));
+                this.classList.add('active');
+                socket.emit('change mood', this.dataset.mood);
+            };
+        });
+
+        document.getElementById('answerQuestionBtn').onclick = () => {
+            const answer = prompt('أكتب إجابتك هنا:');
+            if(answer) { socket.emit('daily answer', answer); alert('شكراً لإجابتك! (+5 XP)'); }
+        };
+
+        socket.on('private message', (data) => alert(`رسالة خاصة من ${data.from}:\n${data.msg}`));
+        socket.on('kicked', (msg) => { alert(msg); window.location.href='/'; });
+        socket.on('blocked', (msg) => { alert(msg); window.location.href='/'; });
+
+        // Emoji Picker
+        const emojiBtn = document.getElementById('emojiBtn');
+        const picker = document.createElement('emoji-picker');
+        picker.style.position = 'absolute'; picker.style.bottom = '80px'; picker.style.right = '20px';
+        picker.style.display = 'none'; picker.style.zIndex = '2000';
+        document.body.appendChild(picker);
+        emojiBtn.addEventListener('click', () => { picker.style.display = picker.style.display==='none' ? 'block' : 'none'; });
+        picker.addEventListener('emoji-click', (e) => { document.getElementById('messageInput').value += e.detail.unicode; picker.style.display='none'; });
+
+        // Video call
+        let peer, currentCall, localStream;
+        const startCallBtn = document.getElementById('startCallBtn');
+        const videoContainer = document.getElementById('videoContainer');
+        const localVideo = document.getElementById('localVideo');
+        const remoteVideo = document.getElementById('remoteVideo');
+        const endCallBtn = document.getElementById('endCallBtn');
+        startCallBtn.addEventListener('click', async () => {
+            const targetNick = prompt('أدخل اسم المستخدم الذي تريد الاتصال به:');
+            if(!targetNick) return;
+            const targetUser = onlineUsersList.find(u=>u.nickName===targetNick);
+            if(!targetUser) { alert('المستخدم غير متصل حالياً'); return; }
+            if(!peer) peer = new Peer(socket.id, { host:'localhost', port:9000, path:'/peerjs' });
+            localStream = await navigator.mediaDevices.getUserMedia({ video:true, audio:true });
+            localVideo.srcObject = localStream;
+            videoContainer.style.display = 'block';
+            socket.emit('get-socket-id', targetNick, (targetSocketId) => {
+                if(!targetSocketId) { alert('تعذر العثور على المستخدم'); return; }
+                const call = peer.call(targetSocketId, localStream);
+                call.on('stream', (remoteStream) => { remoteVideo.srcObject = remoteStream; });
+                currentCall = call;
+                call.on('close', endCall);
+            });
+        });
+        peer?.on('call', (call) => {
+            navigator.mediaDevices.getUserMedia({ video:true, audio:true }).then(stream => {
+                localStream = stream; localVideo.srcObject = stream; videoContainer.style.display='block';
+                call.answer(stream);
+                call.on('stream', (remoteStream) => { remoteVideo.srcObject = remoteStream; });
+                currentCall = call;
+                call.on('close', endCall);
+            });
+        });
+        function endCall() { if(localStream) localStream.getTracks().forEach(t=>t.stop()); if(currentCall) currentCall.close(); videoContainer.style.display='none'; localVideo.srcObject=null; remoteVideo.srcObject=null; }
+        endCallBtn.addEventListener('click', endCall);
+
+        // AI Tools
+        document.getElementById('cbtBtn').onclick = () => socket.emit('start cbt');
+        socket.on('cbt step', (step) => alert(`🧠 جلسة CBT:\n${step}`));
+        document.getElementById('exerciseBtn').onclick = () => socket.emit('get exercise');
+        socket.on('exercise suggestion', (ex) => alert(`🧘 تمرين مقترح:\n${ex}`));
+        document.getElementById('analyzeDreamBtn').onclick = () => {
+            const dream = document.getElementById('dreamInput').value;
+            if(dream) socket.emit('dream analysis', dream);
+        };
+        socket.on('dream analysis result', (analysis) => alert(`📖 تحليل الحلم:\n${analysis}`));
+
+        // YouTube Search
+        document.getElementById('youtubeBtn').onclick = () => {
+            const searchInput = document.getElementById('youtubeSearch');
+            searchInput.style.display = 'block';
+            searchInput.focus();
+        };
+        document.getElementById('youtubeSearch').onkeypress = async (e) => {
+            if(e.key === 'Enter') {
+                const query = e.target.value;
+                if(query) {
+                    const res = await fetch(`/api/youtube-search?q=${encodeURIComponent(query)}`);
+                    const data = await res.json();
+                    const resultsDiv = document.getElementById('youtubeResults');
+                    resultsDiv.innerHTML = data.items?.map(item => `<div><a href="https://www.youtube.com/watch?v=${item.id.videoId}" target="_blank">${item.snippet.title}</a></div>`).join('') || 'لا توجد نتائج';
+                }
+            }
+        };
+
+        // Emergency Resources
+        socket.on('emergency resources', (resources) => {
+            const list = document.getElementById('emergencyList');
+            list.innerHTML = resources.map(r => `<div><strong>${r.name}</strong><br>${r.phone}<br><small>${r.description}</small></div><hr>`).join('');
+        });
+
+        // Emotional questions and welcome
+        let emotionalShown = false;
+        socket.on('daily emotional questions', () => {
+            if(!emotionalShown) {
+                emotionalShown = true;
+                const happy = prompt('✨ أكثر شيء فرحان به اليوم؟ (يمكنك كتابة إجابة أو تخطي بكلمة "لا شيء")');
+                const sad = prompt('💔 أكثر شيء حزين منه اليوم؟ (يمكنك كتابة إجابة أو تخطي بكلمة "لا شيء")');
+                socket.emit('daily emotional answers', { happy: happy || '', sad: sad || '' });
+            }
+        });
+        socket.on('emotional answers saved', () => {});
+        socket.on('new user welcome', (data) => { alert(`🌟 مرحباً بك! 🌟\n\n${data.message}`); });
+        socket.on('secret saved', (data) => { alert(data.message); });
+        socket.on('depression warning', (data) => { alert(`⚠️ تحذير: ${data.message}\nنسبة الخطر: ${data.risk}%`); });
+        socket.on('crisis alert', () => { alert('🚨 نحن هنا لدعمك. يمكنك التواصل مع الخط الساخن للصحة النفسية'); });
+
+        // Delete & Report
+        window.deleteMessage = async (messageId) => {
+            if(confirm('هل تريد حذف هذه الرسالة؟')) {
+                await fetch('/api/delete-message', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                    body: JSON.stringify({ messageId, nickName, room })
+                });
+            }
+        };
+        window.reportMessage = async (messageId, reportedUser, message) => {
+            const reason = prompt('سبب الإبلاغ:');
+            if(reason) {
+                await fetch('/admin/reports', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ reporter: nickName, reportedUser, messageId, message, reason, pass: 'freud123' })
+                });
+                alert('تم إرسال البلاغ للمشرف');
+            }
+        };
+
+        // Theme toggle
+        const themeToggle = document.getElementById('themeToggle');
+        themeToggle.addEventListener('click', () => { const canvasElem = document.getElementById('matrixCanvas'); canvasElem.style.opacity = canvasElem.style.opacity==='0.3' ? '0.6' : '0.3'; });
+
+        refreshLeaderboard();
+    </script>
+</body>
+</html>

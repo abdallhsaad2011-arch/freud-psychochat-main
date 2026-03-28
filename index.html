@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes">
+    <title>Freud PsychoChat | دخول</title>
+    <link rel="manifest" href="/manifest.json">
+    <style>
+        * { margin:0; padding:0; box-sizing:border-box; font-family:'Courier New','Cairo',monospace; }
+        body { min-height:100vh; background:#000; display:flex; align-items:center; justify-content:center; padding:20px; position:relative; overflow:hidden; }
+        canvas#matrixCanvas { position:fixed; top:0; left:0; width:100%; height:100%; z-index:0; opacity:0.3; pointer-events:none; }
+        .glass-card { background:rgba(0,0,0,0.85); backdrop-filter:blur(8px); border-radius:20px; border:2px solid #0f0; padding:40px; width:100%; max-width:500px; transition:0.3s; box-shadow:0 0 20px rgba(0,255,0,0.3); position:relative; z-index:10; }
+        h2 { color:#0f0; text-align:center; font-size:2.5em; margin-bottom:10px; text-shadow:0 0 10px #0f0; }
+        .sub { text-align:center; color:#0f0; margin-bottom:30px; font-size:0.9rem; }
+        .tabs { display:flex; gap:10px; margin-bottom:30px; border-bottom:1px solid #0f0; }
+        .tab { flex:1; text-align:center; padding:10px; cursor:pointer; color:#0f0; transition:0.3s; }
+        .tab.active { background:#0f0; color:#000; border-radius:10px 10px 0 0; }
+        .input-group { margin-bottom:20px; }
+        label { display:block; color:#0f0; margin-bottom:8px; font-weight:500; }
+        input, select { width:100%; padding:14px 20px; background:#111; border:1px solid #0f0; border-radius:10px; color:#0f0; font-size:1rem; outline:none; transition:0.3s; font-family:monospace; }
+        input:focus, select:focus { border-color:#0f0; box-shadow:0 0 10px #0f0; }
+        button { width:100%; padding:14px; background:#000; border:2px solid #0f0; border-radius:10px; color:#0f0; font-size:1.2rem; font-weight:bold; cursor:pointer; transition:0.3s; margin-top:10px; font-family:monospace; }
+        button:hover { background:#0f0; color:#000; box-shadow:0 0 20px #0f0; }
+        .forgot-password { text-align:center; margin-top:15px; }
+        .forgot-password a { color:#0f0; text-decoration:none; font-size:0.9rem; }
+        .message { text-align:center; margin-top:10px; padding:10px; border-radius:10px; display:none; }
+        .message.error { background:#ff4444; color:#fff; }
+        .message.success { background:#0f0; color:#000; }
+        .theme-toggle { position:fixed; bottom:20px; right:20px; background:rgba(0,0,0,0.7); border-radius:50px; padding:10px 20px; backdrop-filter:blur(5px); cursor:pointer; color:#0f0; z-index:1000; border:1px solid #0f0; }
+        @media (max-width:600px) { .glass-card { padding:25px; } h2 { font-size:2em; } }
+    </style>
+</head>
+<body>
+    <canvas id="matrixCanvas"></canvas>
+    <div class="glass-card">
+        <h2>🧠 Freud PsychoChat</h2>
+        <div class="sub">مساحتك الآمنة للتعبير</div>
+        <div class="tabs">
+            <div class="tab active" data-tab="login">تسجيل الدخول</div>
+            <div class="tab" data-tab="register">تسجيل جديد</div>
+        </div>
+
+        <form id="loginForm">
+            <div class="input-group"><label>الاسم الوهمي</label><input type="text" id="loginNickname" placeholder="DarkMind" required></div>
+            <div class="input-group"><label>كلمة المرور</label><input type="password" id="loginPassword" placeholder="********" required></div>
+            <div class="input-group"><label>اختر الغرفة</label>
+                <select id="room">
+                    <option value="General">🧠 الغرفة العامة</option><option value="PsychRoom1">💭 غرفة التحليل 1</option><option value="PsychRoom2">🌙 غرفة التحليل 2</option>
+                    <option value="Confessions">🤫 غرفة الاعترافات</option><option value="Debate">💬 غرفة النقاش</option><option value="Secrets">🤐 غرفة الأسرار (خاصة)</option>
+                </select>
+            </div>
+            <div class="input-group" id="roomPasswordGroup" style="display:none;"><label>🔑 كلمة مرور الغرفة</label><input type="password" id="roomPassword" placeholder="كلمة المرور"></div>
+            <div class="input-group"><label>🤝 مجموعة الدعم (اختياري)</label>
+                <select id="supportGroup"><option value="">لا شيء</option><option value="anxiety">😰 مجموعة القلق</option><option value="depression">😔 مجموعة الاكتئاب</option><option value="relationships">💔 مجموعة العلاقات</option><option value="addiction">🧪 مجموعة الإدمان</option></select>
+            </div>
+            <button type="submit">دخول</button>
+            <div class="forgot-password"><a href="#" id="forgotPasswordLink">نسيت كلمة المرور؟</a></div>
+        </form>
+
+        <form id="registerForm" style="display:none;">
+            <div class="input-group"><label>الاسم الحقيقي</label><input type="text" id="regRealName" placeholder="محمد أحمد" required></div>
+            <div class="input-group"><label>الاسم الوهمي</label><input type="text" id="regNickname" placeholder="DarkMind" required></div>
+            <div class="input-group"><label>البريد الإلكتروني</label><input type="email" id="regEmail" placeholder="example@mail.com" required></div>
+            <div class="input-group"><label>كلمة المرور</label><input type="password" id="regPassword" placeholder="********" required></div>
+            <div class="input-group"><label>تأكيد كلمة المرور</label><input type="password" id="regConfirmPassword" placeholder="********" required></div>
+            <div class="input-group" id="verificationGroup" style="display:none;"><label>كود التحقق</label><input type="text" id="verificationCode" placeholder="أدخل الكود المرسل"></div>
+            <button type="submit" id="registerBtn">تسجيل</button>
+            <button type="button" id="resendCodeBtn" style="display:none;">إعادة إرسال الكود</button>
+        </form>
+
+        <div id="message" class="message"></div>
+    </div>
+    <div class="theme-toggle" id="themeToggle">🌙</div>
+
+    <script>
+        const canvas = document.getElementById('matrixCanvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+        const matrix = "01アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン";
+        const fontSize = 16;
+        let columns = canvas.width / fontSize;
+        let drops = [];
+        for (let i = 0; i < columns; i++) drops[i] = 1;
+        function drawMatrix() {
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.05)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = '#0f0';
+            ctx.font = fontSize + 'px monospace';
+            for (let i = 0; i < drops.length; i++) {
+                const text = matrix[Math.floor(Math.random() * matrix.length)];
+                ctx.fillText(text, i * fontSize, drops[i] * fontSize);
+                if (drops[i] * fontSize > canvas.height && Math.random() > 0.975) drops[i] = 0;
+                drops[i]++;
+            }
+        }
+        setInterval(drawMatrix, 35);
+        window.addEventListener('resize', () => {
+            canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+            columns = canvas.width / fontSize;
+            drops = [];
+            for (let i = 0; i < columns; i++) drops[i] = 1;
+        });
+
+        const tabs = document.querySelectorAll('.tab');
+        const loginForm = document.getElementById('loginForm');
+        const registerForm = document.getElementById('registerForm');
+        tabs.forEach(tab => {
+            tab.addEventListener('click', () => {
+                tabs.forEach(t => t.classList.remove('active'));
+                tab.classList.add('active');
+                if (tab.dataset.tab === 'login') { loginForm.style.display = 'block'; registerForm.style.display = 'none'; }
+                else { loginForm.style.display = 'none'; registerForm.style.display = 'block'; }
+            });
+        });
+
+        const roomSelect = document.getElementById('room');
+        const passwordGroup = document.getElementById('roomPasswordGroup');
+        roomSelect.addEventListener('change', () => {
+            if (roomSelect.value === 'Secrets') passwordGroup.style.display = 'block';
+            else passwordGroup.style.display = 'none';
+        });
+
+        let pendingRegistration = null;
+        document.getElementById('registerForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const realName = document.getElementById('regRealName').value.trim();
+            const nickName = document.getElementById('regNickname').value.trim();
+            const email = document.getElementById('regEmail').value.trim();
+            const password = document.getElementById('regPassword').value;
+            const confirm = document.getElementById('regConfirmPassword').value;
+            if (!realName || !nickName || !email || !password) { showMessage('يرجى ملء جميع الحقول', 'error'); return; }
+            if (password !== confirm) { showMessage('كلمة المرور غير متطابقة', 'error'); return; }
+            try {
+                const res = await fetch('/api/register', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ realName, nickName, email, password })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    showMessage('تم إرسال كود التحقق إلى بريدك', 'success');
+                    document.getElementById('verificationGroup').style.display = 'block';
+                    document.getElementById('registerBtn').style.display = 'none';
+                    document.getElementById('resendCodeBtn').style.display = 'block';
+                    pendingRegistration = { realName, nickName, email, password };
+                } else { showMessage(data.error, 'error'); }
+            } catch { showMessage('خطأ في الاتصال', 'error'); }
+        });
+
+        document.getElementById('resendCodeBtn').onclick = async () => {
+            if (!pendingRegistration) return;
+            await fetch('/api/register', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(pendingRegistration)
+            });
+            showMessage('تم إعادة إرسال الكود', 'success');
+        };
+
+        document.getElementById('loginForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const nickName = document.getElementById('loginNickname').value.trim();
+            const password = document.getElementById('loginPassword').value;
+            const room = document.getElementById('room').value;
+            const roomPassword = document.getElementById('roomPassword').value;
+            const supportGroup = document.getElementById('supportGroup').value;
+            if (!nickName || !password) { showMessage('يرجى إدخال اسم المستخدم وكلمة المرور', 'error'); return; }
+            try {
+                const res = await fetch('/api/login', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ nickName, password })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    sessionStorage.setItem('token', data.token);
+                    sessionStorage.setItem('nickName', data.nickName);
+                    sessionStorage.setItem('room', room);
+                    sessionStorage.setItem('roomPassword', roomPassword);
+                    sessionStorage.setItem('supportGroup', supportGroup);
+                    window.location.href = '/chat.html';
+                } else { showMessage(data.error, 'error'); }
+            } catch { showMessage('خطأ في الاتصال', 'error'); }
+        });
+
+        document.getElementById('forgotPasswordLink').onclick = async (e) => {
+            e.preventDefault();
+            const email = prompt('أدخل بريدك الإلكتروني لإعادة تعيين كلمة المرور:');
+            if (!email) return;
+            try {
+                const res = await fetch('/api/forgot-password', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email })
+                });
+                const data = await res.json();
+                alert(data.success ? 'تم إرسال رابط إعادة التعيين إلى بريدك' : data.error);
+            } catch { alert('خطأ'); }
+        };
+
+        function showMessage(msg, type) {
+            const msgDiv = document.getElementById('message');
+            msgDiv.textContent = msg;
+            msgDiv.className = `message ${type}`;
+            msgDiv.style.display = 'block';
+            setTimeout(() => msgDiv.style.display = 'none', 5000);
+        }
+
+        const themeToggle = document.getElementById('themeToggle');
+        themeToggle.addEventListener('click', () => {
+            const canvasElem = document.getElementById('matrixCanvas');
+            canvasElem.style.opacity = canvasElem.style.opacity === '0.3' ? '0.6' : '0.3';
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>دكتور فرويد - الاختبارات النفسية</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="manifest" href="/manifest.json">
+    <style>
+        * { margin:0; padding:0; box-sizing:border-box; font-family:'Courier New','Cairo',monospace; }
+        body { min-height:100vh; background:#000; padding:20px; position:relative; overflow:hidden; }
+        canvas#matrixCanvas { position:fixed; top:0; left:0; width:100%; height:100%; z-index:0; opacity:0.3; pointer-events:none; }
+        .container { max-width:1200px; margin:0 auto; position:relative; z-index:10; }
+        .glass-card { background:rgba(0,0,0,0.85); backdrop-filter:blur(15px); border-radius:20px; border:2px solid #0f0; padding:30px; margin-bottom:30px; }
+        h1 { color:#0f0; text-align:center; margin-bottom:20px; font-size:2.5rem; text-shadow:0 0 10px #0f0; }
+        .test-selector { display:flex; gap:20px; justify-content:center; margin-bottom:30px; flex-wrap:wrap; }
+        .test-btn { background:rgba(0,255,0,0.2); border:2px solid #0f0; padding:12px 30px; border-radius:40px; color:#0f0; font-weight:bold; cursor:pointer; transition:0.3s; }
+        .test-btn.active { background:#0f0; color:#000; }
+        .question-box { background:rgba(0,0,0,0.5); border-radius:20px; padding:20px; margin:20px 0; border:1px solid #0f0; }
+        .question { font-size:1.3rem; margin-bottom:20px; }
+        .options { display:flex; flex-direction:column; gap:12px; }
+        .option { display:flex; align-items:center; gap:15px; background:rgba(255,255,255,0.05); padding:12px 20px; border-radius:30px; cursor:pointer; }
+        .option:hover { background:rgba(0,255,0,0.2); }
+        .option input { width:20px; height:20px; cursor:pointer; }
+        .btn-primary { background:#0f0; border:none; padding:14px 30px; border-radius:40px; font-weight:bold; font-size:1.1rem; cursor:pointer; margin-top:20px; width:100%; transition:0.3s; color:#000; }
+        .btn-primary:hover { transform:scale(1.02); box-shadow:0 0 20px #0f0; }
+        .result { background:rgba(0,0,0,0.5); border-radius:20px; padding:20px; margin-top:30px; display:none; border:1px solid #0f0; }
+        .result h3 { color:#0f0; margin-bottom:15px; }
+        .back-link { display:inline-block; margin-bottom:20px; color:#0f0; text-decoration:none; font-weight:bold; }
+        .back-link:hover { text-decoration:underline; }
+        .theme-toggle { position:fixed; bottom:20px; right:20px; background:rgba(0,0,0,0.7); border-radius:50px; padding:10px 20px; backdrop-filter:blur(5px); cursor:pointer; color:#0f0; z-index:1000; border:1px solid #0f0; }
+    </style>
+</head>
+<body>
+    <canvas id="matrixCanvas"></canvas>
+    <div class="container">
+        <a href="/chat.html" class="back-link">← العودة إلى الدردشة</a>
+        <div class="glass-card">
+            <h1>🧠 تطبيق دكتور فرويد</h1>
+            <div class="test-selector" id="testSelector">
+                <div class="test-btn active" data-test="anxiety">اختبار القلق</div>
+                <div class="test-btn" data-test="depression">اختبار الاكتئاب</div>
+                <div class="test-btn" data-test="personality">اختبار الشخصية (MBTI مختصر)</div>
+            </div>
+            <div id="questionsArea"></div>
+            <div id="resultArea" class="result"></div>
+            <div id="historyArea" class="glass-card" style="margin-top:30px;"><h3>📊 تاريخ نتائجك</h3><canvas id="historyChart" width="400" height="200"></canvas></div>
+        </div>
+    </div>
+    <div class="theme-toggle" id="themeToggle">🌙</div>
+
+    <script>
+        const canvas = document.getElementById('matrixCanvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+        const matrix = "01アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン";
+        const fontSize = 16;
+        let columns = canvas.width / fontSize;
+        let drops = [];
+        for (let i = 0; i < columns; i++) drops[i] = 1;
+        function drawMatrix() {
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.05)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = '#0f0';
+            ctx.font = fontSize + 'px monospace';
+            for (let i = 0; i < drops.length; i++) {
+                const text = matrix[Math.floor(Math.random() * matrix.length)];
+                ctx.fillText(text, i * fontSize, drops[i] * fontSize);
+                if (drops[i] * fontSize > canvas.height && Math.random() > 0.975) drops[i] = 0;
+                drops[i]++;
+            }
+        }
+        setInterval(drawMatrix, 35);
+        window.addEventListener('resize', () => {
+            canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+            columns = canvas.width / fontSize;
+            drops = [];
+            for (let i = 0; i < columns; i++) drops[i] = 1;
+        });
+
+        const tests = {
+            anxiety: { name:'اختبار القلق', questions:["أشعر بالتوتر أو القلق معظم الوقت.","أجد صعوبة في التوقف عن القلق.","أقلق كثيرًا بشأن أشياء مختلفة.","أجد صعوبة في الاسترخاء.","أشعر بالانزعاج لدرجة أنني لا أستطيع الجلوس ساكنًا.","أصبح منزعجًا بسهولة.","أشعر بالخوف وكأن شيئًا فظيعًا قد يحدث."], scoring:(a)=>{ let avg=a.reduce((s,v)=>s+v,0)/a.length; if(avg<=1.5)return{score:avg,interpretation:"منخفض - لا توجد أعراض قلق ملحوظة."}; if(avg<=2.5)return{score:avg,interpretation:"متوسط - قلق بسيط، ينصح بممارسة التنفس العميق."}; return{score:avg,interpretation:"مرتفع - يُنصح باستشارة أخصائي نفسي."}; } },
+            depression: { name:'اختبار الاكتئاب', questions:["قليل الاهتمام أو المتعة في فعل الأشياء.","الشعور بالحزن أو اليأس.","صعوبة في النوم أو النوم بكثرة.","الشعور بالتعب أو نقص الطاقة.","ضعف الشهية أو الإفراط في الأكل.","شعور سيء تجاه الذات.","صعوبة في التركيز.","بطء في الحركة أو التحدث.","أفكار بأنك ستؤذي نفسك."], scoring:(a)=>{ let avg=a.reduce((s,v)=>s+v,0)/a.length; if(avg<=1.5)return{score:avg,interpretation:"منخفض - لا توجد أعراض اكتئاب كبيرة."}; if(avg<=2.5)return{score:avg,interpretation:"متوسط - قد تستفيد من التحدث مع صديق أو معالج."}; return{score:avg,interpretation:"مرتفع - من المهم طلب المساعدة المهنية."}; } },
+            personality: { name:'اختبار الشخصية (MBTI مختصر)', questions:["بعد يوم طويل، أفضل قضاء الوقت بمفردي (انطوائي) أو مع الأصدقاء (منفتح).","أفضل التركيز على الحقائق والأرقام (حسي) أو على الأفكار والاحتمالات (حدسي).","عند اتخاذ القرارات، أعتمد أكثر على المنطق (تفكيري) أو على المشاعر (شعوري).","أفضل التخطيط المسبق (منظم) أو المرونة والتلقائية (مرن)."], scoring:(a)=>{ const traits=['I/E','S/N','T/F','J/P']; let result=''; a.forEach((ans,i)=>{ result+=ans===1?traits[i].split('/')[0]:traits[i].split('/')[1]; }); let interp=`شخصيتك من نوع ${result}. `; if(result==='INTJ') interp+='أنت استراتيجي ومبتكر.'; else if(result==='ENFP') interp+='أنت حماسي ومبدع.'; else interp+='اقرأ المزيد عن هذا النوع من الشخصيات.'; return{score:0,interpretation:interp,type:result}; } }
+        };
+
+        let currentTest='anxiety', answers=[];
+        const questionsArea=document.getElementById('questionsArea'), resultArea=document.getElementById('resultArea'), testBtns=document.querySelectorAll('.test-btn');
+        let historyChart=null;
+        const nickName=sessionStorage.getItem('nickName');
+        if(!nickName){ alert('الرجاء تسجيل الدخول أولاً'); window.location.href='/'; }
+
+        testBtns.forEach(btn=>{ btn.addEventListener('click',()=>{ testBtns.forEach(b=>b.classList.remove('active')); btn.classList.add('active'); currentTest=btn.dataset.test; loadTest(); }); });
+
+        function loadTest(){
+            const test=tests[currentTest];
+            answers=new Array(test.questions.length).fill(null);
+            let html=`<div class="question-box"><h3>${test.name}</h3>`;
+            test.questions.forEach((q,idx)=>{ html+=`<div class="question">${idx+1}. ${q}</div><div class="options" data-qidx="${idx}">${renderOptions(idx)}</div>`; });
+            html+=`<button class="btn-primary" id="submitTest">تحليل النتائج</button></div>`;
+            questionsArea.innerHTML=html;
+            resultArea.style.display='none';
+            test.questions.forEach((_,idx)=>{ document.querySelectorAll(`.options[data-qidx="${idx}"] input`).forEach(opt=>{ opt.addEventListener('change',(e)=>{ answers[idx]=parseInt(e.target.value); }); }); });
+            document.getElementById('submitTest').addEventListener('click',submitTest);
+        }
+
+        function renderOptions(qidx){
+            if(currentTest==='personality') return `<div class="option"><input type="radio" name="q${qidx}" value="1"><label>الخيار الأول</label></div><div class="option"><input type="radio" name="q${qidx}" value="2"><label>الخيار الثاني</label></div>`;
+            else return `<div class="option"><input type="radio" name="q${qidx}" value="1"><label>أبداً</label></div><div class="option"><input type="radio" name="q${qidx}" value="2"><label>أحياناً</label></div><div class="option"><input type="radio" name="q${qidx}" value="3"><label>غالباً</label></div><div class="option"><input type="radio" name="q${qidx}" value="4"><label>دائماً</label></div>`;
+        }
+
+        async function submitTest(){
+            if(answers.some(a=>a===null)){ alert('الرجاء الإجابة على جميع الأسئلة'); return; }
+            const test=tests[currentTest];
+            const scoring=test.scoring(answers);
+            const interpretation=scoring.interpretation;
+            const score=scoring.score;
+            await fetch('/api/test-result',{ method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ nickName, testType:currentTest, answers, score, interpretation }) });
+            resultArea.style.display='block';
+            let resultHtml=`<h3>نتيجة ${test.name}</h3>`;
+            if(currentTest!=='personality') resultHtml+=`<p>درجتك: ${score.toFixed(1)} من 4</p>`;
+            resultHtml+=`<p>${interpretation}</p>`;
+            if(currentTest==='personality') resultHtml+=`<p><strong>نوع الشخصية:</strong> ${scoring.type||''}</p>`;
+            resultHtml+=`<button class="btn-primary" onclick="loadTest()">إعادة الاختبار</button>`;
+            resultArea.innerHTML=resultHtml;
+            loadHistory();
+        }
+
+        async function loadHistory(){
+            const res=await fetch(`/api/test-results/${nickName}`);
+            const results=await res.json();
+            if(!results.length){ document.getElementById('historyArea').innerHTML=`<div class="glass-card"><h3>📊 تاريخ نتائجك</h3><p>لا توجد اختبارات سابقة.</p></div>`; return; }
+            const anxiety=results.filter(r=>r.testType==='anxiety').map(r=>({date:new Date(r.date),score:r.score}));
+            const depression=results.filter(r=>r.testType==='depression').map(r=>({date:new Date(r.date),score:r.score}));
+            const ctx=document.getElementById('historyChart').getContext('2d');
+            if(historyChart) historyChart.destroy();
+            historyChart=new Chart(ctx,{ type:'line', data:{ datasets:[{ label:'القلق', data:anxiety.map(r=>({x:r.date,y:r.score})), borderColor:'#4caf50', fill:false, tension:0.1 },{ label:'الاكتئاب', data:depression.map(r=>({x:r.date,y:r.score})), borderColor:'#ffc107', fill:false, tension:0.1 }] }, options:{ responsive:true, scales:{ x:{ type:'time', title:{ display:true, text:'التاريخ' } }, y:{ title:{ display:true, text:'الدرجة' }, min:1, max:4 } } } });
+        }
+
+        loadTest(); loadHistory();
+
+        const themeToggle=document.getElementById('themeToggle');
+        themeToggle.addEventListener('click',()=>{ const canvasElem=document.getElementById('matrixCanvas'); canvasElem.style.opacity=canvasElem.style.opacity==='0.3'?'0.6':'0.3'; });
+    </script>
+</body>
+</html>
